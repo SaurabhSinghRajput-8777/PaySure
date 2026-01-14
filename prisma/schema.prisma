@@ -1,0 +1,114 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enums ensure data consistency
+enum UserRole {
+  CLIENT
+  FREELANCER
+  AGENCY
+}
+
+enum ProjectStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum MilestoneStatus {
+  PENDING
+  ACTIVE
+  IN_REVIEW    // Client is reviewing
+  APPROVED     // Client approved, money released
+  DISPUTED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  clerkId       String    @unique // We will link this to Clerk Authentication later
+  email         String    @unique
+  name          String?
+  avatarUrl     String?
+  role          UserRole  @default(FREELANCER)
+  
+  // Wallet & Escrow (Simulated for Hackathon)
+  walletBalance Float     @default(0.0)
+  
+  // Gamification / Trust Features
+  trustScore    Int       @default(50) // Starts at 50/100
+  jobsCompleted Int       @default(0)
+  onTimeRate    Float     @default(100.0) // Percentage
+
+  // Relationships
+  projectsClient      Project[]   @relation("ClientProjects")
+  projectsFreelancer  Project[]   @relation("FreelancerProjects")
+  messages            Message[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Project {
+  id          String         @id @default(cuid())
+  title       String
+  description String         @db.Text
+  totalBudget Float
+  status      ProjectStatus  @default(OPEN)
+
+  // Relationships
+  clientId      String
+  client        User           @relation("ClientProjects", fields: [clientId], references: [id])
+  
+  freelancerId  String?
+  freelancer    User?          @relation("FreelancerProjects", fields: [freelancerId], references: [id])
+  
+  milestones    Milestone[]
+  messages      Message[]      // Project Chat
+  
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Milestone {
+  id          String          @id @default(cuid())
+  title       String
+  description String
+  amount      Float
+  status      MilestoneStatus @default(PENDING)
+  dueDate     DateTime?
+
+  // Proof of Work Features (The "Oracles")
+  githubPrUrl  String?        // Link to Pull Request
+  figmaUrl     String?        // Link to Figma File
+  
+  projectId   String
+  project     Project         @relation(fields: [projectId], references: [id])
+
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model Message {
+  id          String    @id @default(cuid())
+  content     String    @db.Text
+  
+  // AI Scope Guardian Analysis
+  isScopeCreep Boolean  @default(false) // AI will toggle this
+  
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id])
+  
+  senderId    String
+  sender      User      @relation(fields: [senderId], references: [id])
+  
+  createdAt   DateTime  @default(now())
+}
